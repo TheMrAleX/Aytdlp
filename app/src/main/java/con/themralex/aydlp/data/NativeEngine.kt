@@ -43,11 +43,15 @@ import javax.inject.Singleton
                     withContext(Dispatchers.IO) {
                         YoutubeDL.init(context)
                         FFmpeg.init(context)
-                        if (!bundled.exists()) {
-                            context.assets.open("yt-dlp").use { input ->
-                                bundled.outputStream().use { input.copyTo(it) }
-                            }
+                        // Refresh the copy when a new APK ships a different engine.
+                        val shipped = context.assets.open("yt-dlp").use { it.readBytes() }
+                        if (!bundled.exists() || !bundled.readBytes().contentEquals(shipped)) {
+                            val replaced = bundled.exists()
+                            bundled.delete()
+                            bundled.writeBytes(shipped)
                             bundled.setReadOnly()
+                            // An engine downloaded before this APK would otherwise keep winning.
+                            if (replaced) current.delete()
                         }
                         launcher.setWritable(true, true)
                         launcher.writeText(
