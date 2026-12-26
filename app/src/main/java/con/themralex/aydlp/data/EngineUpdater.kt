@@ -29,6 +29,7 @@ import javax.net.ssl.HttpsURLConnection
             url: String,
             target: File,
             etag: String? = null,
+            proxy: java.net.Proxy = java.net.Proxy.NO_PROXY,
         ): String? {
             val uri = android.net.Uri.parse(url)
             check(
@@ -36,7 +37,7 @@ import javax.net.ssl.HttpsURLConnection
                     uri.host in
                     setOf("api.github.com", "github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com"),
             ) { "Untrusted update origin" }
-            val connection = URL(url).openConnection() as HttpsURLConnection
+            val connection = URL(url).openConnection(proxy) as HttpsURLConnection
             connection.connectTimeout = 20_000
             connection.readTimeout = 30_000
             connection.setRequestProperty("Accept", "application/vnd.github+json")
@@ -75,6 +76,14 @@ import javax.net.ssl.HttpsURLConnection
                     val s = settings.get()
                     check(System.currentTimeMillis() - s.lastUpdate > 60_000) { "Please wait before checking again" }
                     settings.time("lastUpdate", System.currentTimeMillis())
+                    val proxy =
+                        if (s.proxy.isBlank()) {
+                            java.net.Proxy.NO_PROXY
+                        } else {
+                            val address = java.net.URI(s.proxy)
+                            val type = if (address.scheme == "socks5") java.net.Proxy.Type.SOCKS else java.net.Proxy.Type.HTTP
+                            java.net.Proxy(type, java.net.InetSocketAddress.createUnresolved(address.host, address.port))
+                        }
                     val repository =
                         when (s.channel) {
                             "nightly" -> "yt-dlp-nightly-builds"
@@ -87,7 +96,8 @@ import javax.net.ssl.HttpsURLConnection
                         fetch(
                             "https://api.github.com/repos/yt-dlp/$repository/releases/latest",
                             metadata,
-                            etagFile.takeIf { it.exists() }?.readText(),
+                            etagFile.takeIf { it.exists() && metadata.exists() }?.readText(),
+                            proxy,
                         )
                     if (etag != null && etag != "unchanged") etagFile.writeText(etag)
                     val release = JSONObject(metadata.readText())
@@ -107,8 +117,8 @@ import javax.net.ssl.HttpsURLConnection
                     val staged = File(dir, "staged")
                     val sums = File(dir, "SHA2-256SUMS")
                     try {
-                        fetch(asset("yt-dlp"), staged)
-                        fetch(asset("SHA2-256SUMS"), sums)
+                        fetch(asset("yt-dlp"), staged, proxy = proxy)
+                        fetch(asset("SHA2-256SUMS"), sums, proxy = proxy)
                         val expected =
                             sums
                                 .readLines()
@@ -136,22 +146,33 @@ import javax.net.ssl.HttpsURLConnection
                         check(actual == expected) { "Update checksum mismatch" }
                         engine.verifySolver(staged)
                         engine.run("update-validation", listOf("--version"), staged)
-                        engine.run(
-                            "update-smoke",
-                            listOf(
-                                "--ignore-config",
-                                "--js-runtimes",
-                                "quickjs:${context.applicationInfo.nativeLibraryDir}/libqjs.so",
-                                "--skip-download",
-                                "--dump-single-json",
-                                "--no-playlist",
-                                "--socket-timeout",
-                                "15",
-                                "--",
-                                "https://www.youtube.com/watch?v=jNQXAC9IVRw",
-                            ),
-                            staged,
-                        )
+                        // Checksum, solver and version are mandatory. The live test depends on
+                        // YouTube and the network, so it only warns; rollback remains available.
+                        val smoke =
+                            try {
+                                engine.run(
+                                    "update-smoke",
+                                    listOf(
+                                        "--ignore-config",
+                                        "--js-runtimes",
+                                        "quickjs:${context.applicationInfo.nativeLibraryDir}/libqjs.so",
+                                        "--skip-download",
+                                        "--dump-single-json",
+                                        "--no-playlist",
+                                        "--socket-timeout",
+                                        "15",
+                                        *(if (s.proxy.isBlank()) emptyArray() else arrayOf("--proxy", s.proxy)),
+                                        "--",
+                                        "https://www.youtube.com/watch?v=jNQXAC9IVRw",
+                                    ),
+                                    staged,
+                                )
+                                "live smoke passed"
+                            } catch (e: kotlinx.coroutines.CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                "live smoke FAILED (rollback if downloads get worse)"
+                            }
                         val previous = File(dir, "previous")
                         if (engine.current.exists()) {
                             engine.current.copyTo(previous, true)
@@ -160,7 +181,7 @@ import javax.net.ssl.HttpsURLConnection
                         staged.setReadOnly()
                         check(staged.renameTo(engine.current)) { "Atomic activation failed" }
                         val report =
-                            "${release.getString("tag_name")} · SHA-256 verified · live smoke passed\n" +
+                            "${release.getString("tag_name")} · SHA-256 verified · $smoke\n" +
                                 release.optString("body").take(1500)
                         settings.text("updateReport", report)
                         report

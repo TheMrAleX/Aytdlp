@@ -839,6 +839,17 @@ import java.util.Locale
                         }
                     }
                     if (s.updateReport.isNotBlank()) Label(s.updateReport, size = 12, color = t.muted, maxLines = 8)
+                    // Python, FFmpeg and QuickJS are native code: they only change with a new APK.
+                    AyButton(tr("Get latest app version", "Descargar última versión de la app"), primary = false) {
+                        runCatching {
+                            context.startActivity(
+                                android.content.Intent(
+                                    android.content.Intent.ACTION_VIEW,
+                                    android.net.Uri.parse("https://github.com/TheMrAleX/Aytdlp/releases/latest"),
+                                ),
+                            )
+                        }
+                    }
                     AyButton(tr("Rollback engine", "Revertir motor"), primary = false) {
                         vm.action {
                             vm.updater.rollback()

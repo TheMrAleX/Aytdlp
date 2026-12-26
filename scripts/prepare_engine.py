@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 import hashlib, urllib.request
 from pathlib import Path
-VERSION="2026.08.19"
-EXPECTED="1fa6733c37ea6fb51c99ad8fe785e7b7e5f3246c9b980230329d4fb72ed8d4d6"
+VERSION="2026.12.12"
+EXPECTED="64dc23fcd1838b1c085d20b4e60c63add7d8847f93348f58f28dc91ddf9a07cf"
 root=Path(__file__).resolve().parents[1];target=root/"app/src/main/assets/yt-dlp"
 with urllib.request.urlopen("https://github.com/yt-dlp/yt-dlp/releases/download/"+VERSION+"/yt-dlp",timeout=60) as response:data=response.read()
 assert hashlib.sha256(data).hexdigest()==EXPECTED,"Bundled engine checksum mismatch"

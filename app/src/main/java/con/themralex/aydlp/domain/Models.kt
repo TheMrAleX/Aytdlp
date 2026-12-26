@@ -375,6 +375,10 @@ object Errors {
                 Failure(FailureKind.FORMAT, "Analyze again and choose an available format")
             }
 
+            "http error 400" in s || "http error 404" in s || "unable to extract" in s -> {
+                Failure(FailureKind.EXTRACTOR, "Update yt-dlp and retry")
+            }
+
             "timed out" in s || "network" in s || "unable to download" in s || "connection" in s -> {
                 Failure(FailureKind.NETWORK, "Check connection and resume")
             }

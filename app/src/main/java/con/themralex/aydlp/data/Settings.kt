@@ -16,7 +16,7 @@ data class Settings(
     val wifi: Boolean = false,
     val charging: Boolean = false,
     val rate: String = "",
-    val clients: String = "android_vr,web_safari,web_embedded",
+    val clients: String = "default",
     val proxy: String = "",
     val userAgent: String = "",
     val destination: String = "",
@@ -45,7 +45,8 @@ data class Settings(
                     p[booleanPreferencesKey("wifi")] ?: false,
                     p[booleanPreferencesKey("charging")] ?: false,
                     p[stringPreferencesKey("rate")] ?: "",
-                    p[stringPreferencesKey("clients")] ?: "android_vr,web_safari,web_embedded",
+                    // The old forced chain is blocked by YouTube; follow the engine's own defaults.
+                    p[stringPreferencesKey("clients")]?.takeUnless { it == "android_vr,web_safari,web_embedded" } ?: "default",
                     p[stringPreferencesKey("proxy")] ?: "",
                     p[stringPreferencesKey("userAgent")] ?: "",
                     p[stringPreferencesKey("destination")] ?: "",
